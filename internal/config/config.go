@@ -31,6 +31,7 @@ const (
 	RoutingModeRetrieveTools = "retrieve_tools" // Default: BM25 search via retrieve_tools + call_tool_read/write/destructive
 	RoutingModeDirect        = "direct"         // All upstream tools exposed directly with serverName__toolName naming
 	RoutingModeCodeExecution = "code_execution" // JS orchestration via code_execution tool with tool catalog
+	RoutingModeHybrid        = "hybrid"         // Inline catalog in describe_tool description; no retrieve_tools
 
 	// Tool response mode constants (Spec 085)
 	ToolResponseModeFull    = "full"    // Default: today's schema-bearing retrieve_tools entries
@@ -53,7 +54,7 @@ const (
 // mode nobody can act on.
 func ResolveRoutingMode(mode string) string {
 	switch mode {
-	case RoutingModeDirect, RoutingModeCodeExecution, RoutingModeRetrieveTools:
+	case RoutingModeDirect, RoutingModeCodeExecution, RoutingModeRetrieveTools, RoutingModeHybrid:
 		return mode
 	default:
 		return RoutingModeRetrieveTools
@@ -3020,9 +3021,10 @@ func (c *Config) validateDetailedCore() []ValidationError {
 			RoutingModeRetrieveTools: true,
 			RoutingModeDirect:        true,
 			RoutingModeCodeExecution: true,
+			RoutingModeHybrid:        true,
 		}
 		if !validRoutingModes[c.RoutingMode] {
-			msg := fmt.Sprintf("invalid routing mode: %s (must be retrieve_tools, direct, or code_execution)", c.RoutingMode)
+			msg := fmt.Sprintf("invalid routing mode: %s (must be retrieve_tools, direct, code_execution, or hybrid)", c.RoutingMode)
 			// Spec 102 FR-002: "schema_deferred" is the config shape proposed in
 			// issue #971. It is not a routing mode here — the same capability is
 			// a composition of an existing mode and the new serialization axis.

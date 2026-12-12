@@ -237,6 +237,7 @@ type MCPProxyServer struct {
 	directServer   *mcpserver.MCPServer // Direct mode: upstream tools with serverName__toolName naming
 	codeExecServer *mcpserver.MCPServer // Code execution mode: code_execution + retrieve_tools
 	callToolServer *mcpserver.MCPServer // Call tool mode: retrieve_tools + call_tool_read/write/destructive
+	hybridServer   *mcpserver.MCPServer // Hybrid mode: describe_tool with inline catalog + call_tool_read/write/destructive
 
 	// Docker availability cache
 	dockerAvailableCache *bool

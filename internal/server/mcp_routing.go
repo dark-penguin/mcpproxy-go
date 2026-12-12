@@ -1188,6 +1188,78 @@ func (p *MCPProxyServer) buildCallToolModeTools() []mcpserver.ServerTool {
 	return tools
 }
 
+// buildHybridModeTools builds the tool set for hybrid routing mode.
+// Hybrid mode embeds a compact catalog of all visible tools in describe_tool's description,
+// eliminating the discovery round-trip. Includes: describe_tool (with inline catalog),
+// call_tool_read/write/destructive, and supporting tools. Excludes retrieve_tools.
+func (p *MCPProxyServer) buildHybridModeTools() []mcpserver.ServerTool {
+	tools := make([]mcpserver.ServerTool, 0, 8)
+
+	// describe_tool — its description carries the per-session inline catalog,
+	// injected at tools/list time by hybridCatalogToolFilter (attached only to
+	// this server), so the base definition here stays identical to other modes.
+	tools = append(tools, mcpserver.ServerTool{
+		Tool:    buildDescribeToolTool(),
+		Handler: p.handleDescribeTool,
+	})
+
+	// set_profile — also available in hybrid mode
+	tools = append(tools, p.setProfileServerTool())
+	tools = append(tools, p.buildProfilesServerTool())    // Spec 108-h admin tool
+	tools = append(tools, p.buildCredentialsServerTool()) // Spec 115 admin tool
+
+	// call_tool_read / call_tool_write / call_tool_destructive
+	tools = append(tools, mcpserver.ServerTool{
+		Tool:    buildCallToolVariantTool(contracts.ToolVariantRead),
+		Handler: p.handleCallToolRead,
+	})
+	tools = append(tools, mcpserver.ServerTool{
+		Tool:    buildCallToolVariantTool(contracts.ToolVariantWrite),
+		Handler: p.handleCallToolWrite,
+	})
+	tools = append(tools, mcpserver.ServerTool{
+		Tool:    buildCallToolVariantTool(contracts.ToolVariantDestructive),
+		Handler: p.handleCallToolDestructive,
+	})
+
+	// read_cache for paginated responses
+	readCacheTool := mcp.NewTool("read_cache",
+		mcp.WithDescription("Retrieve paginated data when mcpproxy indicates a tool response was truncated. Use the cache key provided in truncation messages."),
+		mcp.WithTitleAnnotation("Read Cache"),
+		mcp.WithReadOnlyHintAnnotation(true),
+		mcp.WithDestructiveHintAnnotation(false),
+		mcp.WithOpenWorldHintAnnotation(false),
+		mcp.WithString("key",
+			mcp.Required(),
+			mcp.Description("Cache key provided by mcpproxy when a response was truncated."),
+		),
+		mcp.WithNumber("offset",
+			mcp.Description("Starting record offset for pagination (default: 0)"),
+		),
+		mcp.WithNumber("limit",
+			mcp.Description("Maximum number of records to return per page (default: 50, max: 1000)"),
+		),
+	)
+	tools = append(tools, mcpserver.ServerTool{
+		Tool:    readCacheTool,
+		Handler: p.handleReadCache,
+	})
+
+	// code_execution tool (available but not the primary workflow)
+	tools = append(tools, p.buildCodeExecutionTool()...)
+
+	// Spec 125 PR-3: the skill tools, only while enable_skills is on.
+	tools = append(tools, p.buildSkillTools()...)
+
+	// Add management tools (upstream_servers, quarantine, registries)
+	tools = append(tools, p.buildManagementTools()...)
+
+	p.logger.Info("built hybrid mode tools",
+		zap.Int("tool_count", len(tools)))
+
+	return tools
+}
+
 // buildCodeExecutionTool builds the code_execution tool for every surface that
 // carries it. Returns a slice (the live tool, or NOTHING) for easy appending.
 //
@@ -1548,6 +1620,24 @@ func (p *MCPProxyServer) initRoutingModeServers() {
 		p.callToolServer.AddTool(st.Tool, st.Handler)
 	}
 	p.callToolSurfaceFP = toolSetFingerprint(callToolModeTools)
+
+	// Create hybrid mode server. The per-session catalog filter is attached ONLY
+	// here — never to the shared opts — so direct/code-exec/call-tool surfaces
+	// keep their existing static describe_tool descriptions unchanged.
+	hybridOpts := append([]mcpserver.ServerOption{}, opts...)
+	hybridOpts = append(hybridOpts, mcpserver.WithToolFilter(p.hybridCatalogToolFilter))
+	p.hybridServer = mcpserver.NewMCPServer(
+		"mcpproxy-go",
+		mcpServerVersion(),
+		append(hybridOpts, sharedInstructions)...,
+	)
+	watchClientRoots(p.hybridServer, p.upstreamManager)
+
+	// Register tools for hybrid mode
+	hybridModeTools := p.buildHybridModeTools()
+	for _, st := range hybridModeTools {
+		p.hybridServer.AddTool(st.Tool, st.Handler)
+	}
 
 	// Initial direct rebuild (D15). Done by CALLING RefreshDirectModeTools so
 	// there is exactly ONE publisher and one copy of the SetTools-then-publish
@@ -2206,6 +2296,10 @@ func (p *MCPProxyServer) GetMCPServerForMode(mode string) *mcpserver.MCPServer {
 	case config.RoutingModeRetrieveTools:
 		if p.callToolServer != nil {
 			return p.callToolServer
+		}
+	case config.RoutingModeHybrid:
+		if p.hybridServer != nil {
+			return p.hybridServer
 		}
 	}
 	// Default: retrieve_tools mode (the original server)
