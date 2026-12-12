@@ -38,9 +38,9 @@ In hybrid mode, the system SHALL NOT register the `retrieve_tools` tool. Discove
 - **WHEN** an agent connects to a proxy configured in hybrid mode
 - **THEN** the tool list does not include `retrieve_tools`
 
-### Requirement: Hybrid mode lifts describe_tool token budget
+### Requirement: Hybrid mode returns describe_tool responses in full
 
-In hybrid mode, the system SHALL NOT enforce the 250-token output cap on `describe_tool` responses. The full schema detail for requested tools is returned without truncation.
+In hybrid mode, `describe_tool` responses SHALL be returned in full without truncation. This holds inherently: no routing mode truncates `describe_tool` *responses* today (the 250-token `describeToolTokenBudget` caps only the tool *definition* size), so hybrid requires no budget carve-out.
 
 #### Scenario: Large schema returned in full
 - **WHEN** an agent calls `describe_tool` in hybrid mode for a tool with a large input schema

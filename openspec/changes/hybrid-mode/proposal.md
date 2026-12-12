@@ -9,9 +9,9 @@ Agents do not reliably call `retrieve_tools` or `describe_tool` before invoking 
 - **Add** a new routing mode `hybrid` to mcpproxy's mode system (alongside existing `retrieve_tools`, `direct`, and `code_execution` modes).
 - **In hybrid mode**, `describe_tool`'s description embeds the full compact catalog — every visible tool rendered as `<server>:<tool> (sig) first-sentence` using the existing `toolsig.Render` algorithm — so the agent sees all available tools and their parameter signatures for free at discovery time.
 - **In hybrid mode**, `retrieve_tools` is not registered; discovery is handled entirely by the inline catalog in `describe_tool`'s description.
-- **In hybrid mode**, `describe_tool`'s token budget is unlimited (the 250-token cap is lifted) since the description now carries the full catalog.
+- **In hybrid mode**, `describe_tool` responses are returned in full — no token cap is lifted, because no routing mode truncates describe_tool *responses* today (the 250-token `describeToolTokenBudget` caps only the tool *definition* size), so hybrid is inherently unlimited with no code change.
 - **All visible tools** are included in the catalog, respecting existing scope and quarantine filters.
-- **A rebuild hook** regenerates `describe_tool`'s description when tools are added or removed, reusing existing upstream change notifications.
+- **The catalog is generated per-session**: a tool filter attached only to the hybrid server rewrites `describe_tool`'s description at `tools/list` time from the live tool snapshot, filtered by the caller's scope/quarantine — so tool add/remove is reflected automatically with no rebuild hook.
 - **No changes** to existing routing modes (`retrieve_tools`, `direct`, `code_execution`), the eager proxy path, persistence schema, or authentication model.
 
 ## Capabilities
