@@ -880,6 +880,11 @@ func TestRoutingModeValidation(t *testing.T) {
 			wantErr:     false,
 		},
 		{
+			name:        "hybrid is valid",
+			routingMode: RoutingModeHybrid,
+			wantErr:     false,
+		},
+		{
 			name:        "invalid mode is rejected",
 			routingMode: "invalid_mode",
 			wantErr:     true,
@@ -948,6 +953,7 @@ func TestRoutingModeConstants(t *testing.T) {
 	assert.Equal(t, "retrieve_tools", RoutingModeRetrieveTools)
 	assert.Equal(t, "direct", RoutingModeDirect)
 	assert.Equal(t, "code_execution", RoutingModeCodeExecution)
+	assert.Equal(t, "hybrid", RoutingModeHybrid)
 }
 
 // Tests for tool-level quarantine config (Spec 032)
