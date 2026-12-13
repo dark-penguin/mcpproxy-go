@@ -425,7 +425,7 @@ func (p *MCPProxyServer) NotifyUpstreamInventoryChanged() {
 	if !changed {
 		return
 	}
-	for _, srv := range []*mcpserver.MCPServer{p.server, p.callToolServer, p.codeExecServer} {
+	for _, srv := range []*mcpserver.MCPServer{p.server, p.callToolServer, p.codeExecServer, p.hybridServer} {
 		if srv != nil {
 			srv.SendNotificationToAllClients(mcp.MethodNotificationToolsListChanged, nil)
 		}

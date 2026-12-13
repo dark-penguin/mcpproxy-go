@@ -38,7 +38,7 @@ func (p *MCPProxyServer) NotifyBindingChanged(tokenName string) {
 func (p *MCPProxyServer) sendToolsListChanged(target sessionTarget) {
 	candidates := []*mcpserver.MCPServer{target.Server}
 	if target.Server == nil {
-		candidates = []*mcpserver.MCPServer{p.server, p.directServer, p.codeExecServer, p.callToolServer}
+		candidates = []*mcpserver.MCPServer{p.server, p.directServer, p.codeExecServer, p.callToolServer, p.hybridServer}
 	}
 	for _, srv := range candidates {
 		if srv == nil {

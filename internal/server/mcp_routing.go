@@ -2250,7 +2250,7 @@ func (p *MCPProxyServer) RefreshPrompts() {
 	// retrieve_tools server: /mcp is served via GetMCPServerForMode, which
 	// returns a routing-mode server in every non-default mode (PR #973
 	// review, P1) — those need the same aggregated prompt set.
-	for _, srv := range []*mcpserver.MCPServer{p.server, p.directServer, p.codeExecServer, p.callToolServer} {
+	for _, srv := range []*mcpserver.MCPServer{p.server, p.directServer, p.codeExecServer, p.callToolServer, p.hybridServer} {
 		if srv != nil {
 			srv.SetPrompts(all...)
 		}
