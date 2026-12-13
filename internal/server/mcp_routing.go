@@ -1638,6 +1638,11 @@ func (p *MCPProxyServer) initRoutingModeServers() {
 	for _, st := range hybridModeTools {
 		p.hybridServer.AddTool(st.Tool, st.Handler)
 	}
+	// Seed the content guard so the first config.reloaded does not re-register
+	// an unchanged set and push a spurious tools/list_changed.
+	hybridSurfaceTools := make([]mcpserver.ServerTool, len(hybridModeTools))
+	copy(hybridSurfaceTools, hybridModeTools)
+	p.hybridSurfaceFP = toolSetFingerprint(hybridSurfaceTools)
 
 	// Initial direct rebuild (D15). Done by CALLING RefreshDirectModeTools so
 	// there is exactly ONE publisher and one copy of the SetTools-then-publish
@@ -1876,6 +1881,39 @@ func (p *MCPProxyServer) RefreshCallToolModeTools() {
 		zap.Int("tool_count", len(callToolTools)))
 }
 
+// RefreshHybridModeTools rebuilds the hybrid mode server's tool set.
+//
+// Same rationale as RefreshCallToolModeTools: buildHybridModeTools reads the
+// live config snapshot (code_execution, skills), so re-running it on
+// config.reloaded swaps a disabled stub for the live tool (and back). Guarded
+// on content because SetTools pushes notifications/tools/list_changed to every
+// initialized session whether or not anything moved.
+func (p *MCPProxyServer) RefreshHybridModeTools() {
+	if p.hybridServer == nil {
+		return
+	}
+
+	hybridTools := p.buildHybridModeTools()
+	serverTools := make([]mcpserver.ServerTool, len(hybridTools))
+	copy(serverTools, hybridTools)
+
+	fp := toolSetFingerprint(serverTools)
+	p.hybridRefreshMu.Lock()
+	defer p.hybridRefreshMu.Unlock()
+	if p.hybridSurfaceFP == fp {
+		p.logger.Debug("hybrid mode tools unchanged; skipping rebuild",
+			zap.Int("tool_count", len(hybridTools)))
+		return
+	}
+
+	p.hybridServer.SetTools(serverTools...)
+	p.hybridSurfaceFP = fp
+	p.hybridPublishes.Add(1)
+
+	p.logger.Info("refreshed hybrid mode tools",
+		zap.Int("tool_count", len(hybridTools)))
+}
+
 // RefreshCodeExecutionAvailability re-advertises code_execution on every tool
 // surface that carries it, so an enable_code_execution flip applies without a
 // restart (UX audit F16, issue #1236). directServer is deliberately absent —
@@ -1892,6 +1930,7 @@ func (p *MCPProxyServer) RefreshCallToolModeTools() {
 func (p *MCPProxyServer) RefreshCodeExecutionAvailability() {
 	p.RefreshCallToolModeTools()
 	p.RefreshCodeExecModeTools()
+	p.RefreshHybridModeTools()
 	if p.server == nil {
 		return
 	}
@@ -1928,6 +1967,7 @@ func (p *MCPProxyServer) RefreshSkillsAvailability() {
 	p.resetSkillOutputState()
 	p.RefreshCallToolModeTools()
 	p.RefreshCodeExecModeTools()
+	p.RefreshHybridModeTools()
 
 	live := p.buildSkillTools()
 	if p.server != nil {

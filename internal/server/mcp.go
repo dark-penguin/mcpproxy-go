@@ -309,6 +309,14 @@ type MCPProxyServer struct {
 	callToolSurfaceFP string
 	callToolPublishes atomic.Uint64
 
+	// The hybrid surface gets the same guard as call-tool: its builder reads
+	// the live config snapshot (code_execution, skills), so it is rebuilt on
+	// every config.reloaded and an unguarded SetTools would tell every client
+	// the tool set changed on every unrelated edit.
+	hybridRefreshMu sync.Mutex
+	hybridSurfaceFP string
+	hybridPublishes atomic.Uint64
+
 	directCatalogGeneration atomic.Uint64
 
 	// Single-server surfaces (/mcp/s/<server>, mcp_single_server.go): one MCP
